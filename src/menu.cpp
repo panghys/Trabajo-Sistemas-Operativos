@@ -26,6 +26,7 @@ void mostrarMenuPrincipal(const std::string &usuario, const std::string &perfil)
     cout << "6. CONTEO SOBRE TEXTO" << endl;
     cout << "7. CONTEO SOBRE ARCHIVO" << endl;
     cout << "8. Crear indice invertido" << endl;
+    cout << "9. Buscador SistOpe" << endl;
     cout << "-----------------------------------" << endl;
     cout << "0. Salir" << endl;
     cout << "===================================" << endl;
@@ -199,6 +200,53 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
 
         case 8: {
             crearIndiceInvertido();
+
+            int opcVolver = 0;
+            do {
+                cout << "\n1. VOLVER\nOpcion: ";
+                cin >> opcVolver;
+            } while (opcVolver != 1);
+            break;
+        }
+        case 9: {
+            cout << "\n--- BUSCADOR SISTOPE ---" << endl;
+            const char* pathBuscador = getenv("PATH_BUSCADOR");
+            const char* pathIndice = getenv("INDICE_FILE");
+            const char* pathMapa = getenv("MAPA_LIBROS_FILE");
+
+            if (!pathBuscador || string(pathBuscador).empty()) {
+                cout << "Error: La variable PATH_BUSCADOR no esta definida en .env." << endl;
+                break;
+            }
+            if (!pathIndice || string(pathIndice).empty()) {
+                cout << "Error: La variable INDICE_FILE no esta definida en .env." << endl;
+                break;
+            }
+            if (!pathMapa || string(pathMapa).empty()) {
+                cout << "Error: La variable MAPA_LIBROS_FILE no esta definida en .env." << endl;
+                break;
+            }
+
+            ifstream fIndice(pathIndice);
+            if (!fIndice.is_open()) {
+                cout << "Error: No se puede leer el indice invertido en '" << pathIndice
+                     << "'. Ejecute primero la opcion 8." << endl;
+                break;
+            }
+            fIndice.close();
+
+            ifstream fMapa(pathMapa);
+            if (!fMapa.is_open()) {
+                cout << "Error: No se puede leer el mapa de libros en '" << pathMapa
+                     << "'. Ejecute primero la opcion 8." << endl;
+                break;
+            }
+            fMapa.close();
+
+            int estado = system(pathBuscador);
+            if (estado != 0) {
+                cout << "Aviso: El proceso buscador finalizo con codigo " << estado << "." << endl;
+            }
 
             int opcVolver = 0;
             do {
