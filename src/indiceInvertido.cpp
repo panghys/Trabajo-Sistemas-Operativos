@@ -76,7 +76,7 @@ static void extraerPalabrasDeLinea(const string &linea, unordered_map<string, in
     }
 }
 
-static void trabajadorIndice(int idThread, ContextoIndice *ctx) {
+static void trabajadorIndice(int idThread, ContextoIndice *ctx, bool silencioso) {
     while (true) {
         LibroTrabajo libroActual;
         bool tieneLibro = false;
@@ -89,17 +89,16 @@ static void trabajadorIndice(int idThread, ContextoIndice *ctx) {
         }
         sem_post(&ctx->semCola);
 
-        if (!tieneLibro) {
-            break;
-        }
+        if (!tieneLibro) break;
 
         ifstream archivoLibro(libroActual.rutaCompleta);
         if (!archivoLibro.is_open()) {
-            sem_wait(&ctx->semConsola);
-            cout << "[Thread " << idThread << "] Error: No se pudo leer el libro '"
-                 << libroActual.nombre << "' (" << libroActual.rutaCompleta << ")." << endl;
-            sem_post(&ctx->semConsola);
-
+            if (!silencioso) {
+                sem_wait(&ctx->semConsola);
+                cout << "[Thread " << idThread << "] Error: No se pudo leer el libro '"
+                << libroActual.nombre << "' (" << libroActual.rutaCompleta << ")." << endl;
+                sem_post(&ctx->semConsola);
+            }
             sem_wait(&ctx->semIndice);
             ctx->errorEnProcesamiento = true;
             sem_post(&ctx->semIndice);
@@ -121,12 +120,13 @@ static void trabajadorIndice(int idThread, ContextoIndice *ctx) {
         int procesadosActual = ctx->librosProcesados;
         sem_post(&ctx->semIndice);
 
-        // Notificacion sincronizada de avance
-        sem_wait(&ctx->semConsola);
-        cout << "[Thread " << idThread << "] Libro procesado (ID " << libroActual.id << "): "
-             << libroActual.nombre << " | Palabras unicas: " << conteoLocal.size()
-             << " | Progreso: " << procesadosActual << "/" << ctx->totalLibros << endl;
-        sem_post(&ctx->semConsola);
+        if (!silencioso) {
+            sem_wait(&ctx->semConsola);
+            cout << "[Thread " << idThread << "] Libro procesado (ID " << libroActual.id << "): "
+            << libroActual.nombre << " | Palabras unicas: " << conteoLocal.size()
+            << " | Progreso: " << procesadosActual << "/" << ctx->totalLibros << endl;
+            sem_post(&ctx->semConsola);
+        }
     }
 }
 
@@ -300,7 +300,7 @@ void crearIndiceInvertido() {
     vector<thread> hilos;
     hilos.reserve(nThreads);
     for (int i = 0; i < nThreads; ++i) {
-        hilos.emplace_back(trabajadorIndice, i + 1, &ctx);
+        hilos.emplace_back(trabajadorIndice, i + 1, &ctx, true);
     }
 
     for (auto &hilo : hilos) {
@@ -330,4 +330,94 @@ void crearIndiceInvertido() {
     cout << "Libros procesados: " << ctx.librosProcesados << "/" << ctx.totalLibros << endl;
     cout << "Total de palabras indexadas: " << ctx.indiceGlobal.size() << endl;
     cout << "Archivo de indice invertido guardado en: " << rutaArchivoIndice << endl;
+}
+
+
+bool obtenerListaLibros(const string &rutaCarpetaLibros, vector<LibroTrabajo> &listaLibros) {
+    listaLibros.clear();
+    std::error_code ec;
+    if (!fs::exists(rutaCarpetaLibros, ec) || ec || !fs::is_directory(rutaCarpetaLibros, ec) || ec) {
+        return false;
+    }
+
+    fs::recursive_directory_iterator itDir(
+        rutaCarpetaLibros,
+        fs::directory_options::skip_permission_denied,
+        ec
+    );
+    if (ec) return false;
+
+    vector<fs::path> rutasEncontradas;
+    for (const auto &entrada : itDir) {
+        std::error_code ecArchivo;
+        if (entrada.is_regular_file(ecArchivo) && !ecArchivo && esExtensionTxt(entrada.path())) {
+            rutasEncontradas.push_back(entrada.path());
+        }
+    }
+    if (rutasEncontradas.empty()) return false;
+
+    sort(rutasEncontradas.begin(), rutasEncontradas.end());
+
+    int idActual = 1;
+    for (const auto &ruta : rutasEncontradas) {
+        ifstream pruebaLectura(ruta);
+        if (!pruebaLectura.is_open()) return false;
+        pruebaLectura.close();
+
+        LibroTrabajo libro;
+        libro.id = idActual++;
+        libro.nombre = ruta.filename().string();
+        libro.rutaCompleta = ruta.string();
+        listaLibros.push_back(libro);
+    }
+    return true;
+}
+
+bool ejecutarIndexacionParalela(
+    const vector<LibroTrabajo> &listaLibros,
+    int nThreads,
+    map<string, map<int, int>> &indiceSalida,
+    bool silencioso
+) {
+    if (listaLibros.empty() || nThreads <= 0) return false;
+
+    ContextoIndice ctx;
+    ctx.totalLibros = static_cast<int>(listaLibros.size());
+    for (const auto &libro : listaLibros) {
+        ctx.colaTrabajo.push(libro);
+    }
+
+    if (sem_init(&ctx.semCola, 0, 1) != 0) return false;
+    if (sem_init(&ctx.semIndice, 0, 1) != 0) {
+        sem_destroy(&ctx.semCola);
+        return false;
+    }
+    if (sem_init(&ctx.semConsola, 0, 1) != 0) {
+        sem_destroy(&ctx.semCola);
+        sem_destroy(&ctx.semIndice);
+        return false;
+    }
+
+    vector<thread> hilos;
+    hilos.reserve(nThreads);
+    for (int i = 0; i < nThreads; ++i) {
+        hilos.emplace_back(trabajadorIndice, i + 1, &ctx, silencioso);
+    }
+
+    for (auto &hilo : hilos) {
+        if (hilo.joinable()) {
+            hilo.join();
+        }
+    }
+
+    sem_destroy(&ctx.semCola);
+    sem_destroy(&ctx.semIndice);
+    sem_destroy(&ctx.semConsola);
+
+    if (!ctx.colaTrabajo.empty() || ctx.librosProcesados != ctx.totalLibros || ctx.errorEnProcesamiento) {
+        return false;
+    }
+
+    indiceSalida = std::move(ctx.indiceGlobal);
+    return true;
 }
