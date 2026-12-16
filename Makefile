@@ -1,6 +1,6 @@
-.PHONY: all clean pgm multi admin servidor cliente estadisticas
+.PHONY: all clean pgm multi admin servidor cliente estadisticas buscador cache motor
 
-all: pgm multi admin servidor cliente estadisticas
+all: pgm multi admin servidor cliente estadisticas buscador cache motor
 
 pgm: src/main.cpp src/config.cpp src/funcionesUsuarios.cpp src/funcionesPerfiles.cpp src/menu.cpp src/indiceInvertido.cpp calculo/palindromo.cpp calculo/fx.cpp
 	g++ -std=c++17 -pthread src/main.cpp src/config.cpp src/funcionesUsuarios.cpp src/funcionesPerfiles.cpp src/menu.cpp src/indiceInvertido.cpp calculo/palindromo.cpp calculo/fx.cpp -o pgm
@@ -20,5 +20,14 @@ servidor: juego/mainServidor.cpp juego/servidor.cpp juego/comun.cpp src/config.c
 cliente: juego/mainCliente.cpp juego/comun.cpp src/config.cpp
 	g++ -std=c++17 -Wall juego/mainCliente.cpp juego/comun.cpp src/config.cpp -o cliente
 
+buscador: buscador_src/buscador.cpp src/config.cpp include/buscadorComun.h
+	g++ -std=c++17 -Wall buscador_src/buscador.cpp src/config.cpp -o buscador
+
+cache: buscador_src/cache.cpp src/config.cpp include/buscadorComun.h
+	g++ -std=c++17 -Wall buscador_src/cache.cpp src/config.cpp -o cache
+
+motor: buscador_src/motor.cpp src/config.cpp include/buscadorComun.h
+	g++ -std=c++17 -Wall buscador_src/motor.cpp src/config.cpp -o motor
+
 clean:
-	rm -f pgm multi admin servidor cliente estadisticas *.exe
+	rm -f pgm multi admin servidor cliente estadisticas buscador cache motor *.exe

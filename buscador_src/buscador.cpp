@@ -4,6 +4,7 @@
 #include <string>
 #include <chrono>
 #include <iomanip>
+#include <ctime>
 #include <filesystem>
 #include <cstdlib>
 #include <csignal>
@@ -32,16 +33,68 @@ static bool crearFifos() {
     return true;
 }
 
+static volatile sig_atomic_t senalInterrupcion = 0;
+
+static void manejarInterrupcion(int) {
+    senalInterrupcion = 1;
+}
+
+static void instalarManejadorInterrupcion() {
+    struct sigaction accion;
+    accion.sa_handler = manejarInterrupcion;
+    sigemptyset(&accion.sa_mask);
+    accion.sa_flags = 0;
+    sigaction(SIGINT, &accion, nullptr);
+    sigaction(SIGTERM, &accion, nullptr);
+}
+
 static string agregarTiempoTotalJson(const string &jsonParcial, double tiempoTotalMs) {
-    size_t posCierre = jsonParcial.rfind('}');
-    if (posCierre == string::npos) return jsonParcial;
+    size_t posInsercion = jsonParcial.find(",\"topk\":");
+    if (posInsercion == string::npos) posInsercion = jsonParcial.rfind('}');
+    if (posInsercion == string::npos) return jsonParcial;
 
     ostringstream campoTiempo;
     campoTiempo << fixed << setprecision(4) << ",\"tiempo_total_ms\":" << tiempoTotalMs;
 
     string jsonCompleto = jsonParcial;
-    jsonCompleto.insert(posCierre, campoTiempo.str());
+    jsonCompleto.insert(posInsercion, campoTiempo.str());
     return jsonCompleto;
+}
+
+static string fechaHoraActual() {
+    auto ahora = chrono::system_clock::now();
+    time_t segundos = chrono::system_clock::to_time_t(ahora);
+    long milisegundos = static_cast<long>(
+        chrono::duration_cast<chrono::milliseconds>(ahora.time_since_epoch()).count() % 1000);
+
+    tm tmLocal{};
+    localtime_r(&segundos, &tmLocal);
+
+    ostringstream oss;
+    oss << put_time(&tmLocal, "%Y-%m-%d %H:%M:%S") << "." << setw(3) << setfill('0') << milisegundos;
+    return oss.str();
+}
+
+static int contarResultadosJson(const string &json) {
+    int cantidad = 0;
+    const string patron = "\"libro\":";
+    size_t pos = json.find(patron);
+    while (pos != string::npos) {
+        cantidad++;
+        pos = json.find(patron, pos + patron.size());
+    }
+    return cantidad;
+}
+
+static string construirLineaLog(const string &jsonFinal) {
+    if (jsonFinal.empty() || jsonFinal[0] != '{') return jsonFinal;
+
+    ostringstream linea;
+    linea << "{\"fecha_hora\":\"" << fechaHoraActual() << "\","
+          << "\"pid\":" << getpid() << ","
+          << "\"cantidad_resultados\":" << contarResultadosJson(jsonFinal) << ","
+          << jsonFinal.substr(1);
+    return linea.str();
 }
 
 static void registrarLogConsulta(const string &rutaLog, const string &lineaJson) {
@@ -62,6 +115,7 @@ static void registrarLogConsulta(const string &rutaLog, const string &lineaJson)
 
 int main() {
     signal(SIGPIPE, SIG_IGN);
+    instalarManejadorInterrupcion();
     getEnvVariable();
 
     const char* envPathCache = getenv("PATH_CACHE");
@@ -155,6 +209,20 @@ int main() {
         return 1;
     }
 
+    cout << "Cargando indice invertido en el MOTOR DE BUSQUEDA..." << endl;
+    string senalInicio;
+    if (!getline(fifoDeCache, senalInicio) || senalInicio != CMD_LISTO) {
+        cerr << "[BUSCADOR] Error: Los procesos CACHE y MOTOR no pudieron iniciar correctamente." << endl;
+        fifoACache.close();
+        fifoDeCache.close();
+        kill(pidCache, SIGTERM);
+        kill(pidMotor, SIGTERM);
+        waitpid(pidCache, nullptr, 0);
+        waitpid(pidMotor, nullptr, 0);
+        limpiarFifos();
+        return 1;
+    }
+
     cout << "===========================================" << endl;
     cout << "            BUSCADOR SISTOPE               " << endl;
     cout << "===========================================" << endl;
@@ -166,7 +234,7 @@ int main() {
     cout << "Escriba una consulta o 'salir' para terminar." << endl;
 
     string consulta;
-    while (true) {
+    while (!senalInterrupcion) {
         cout << "\nConsulta > ";
         if (!getline(cin, consulta)) {
             break;
@@ -190,7 +258,9 @@ int main() {
 
         string respuestaParcialJson;
         if (!getline(fifoDeCache, respuestaParcialJson) || respuestaParcialJson.empty()) {
-            cerr << "[BUSCADOR] Error: Se perdio la comunicacion con el proceso CACHE." << endl;
+            if (!senalInterrupcion) {
+                cerr << "[BUSCADOR] Error: Se perdio la comunicacion con el proceso CACHE." << endl;
+            }
             break;
         }
 
@@ -200,9 +270,13 @@ int main() {
         string jsonFinal = agregarTiempoTotalJson(respuestaParcialJson, tiempoTotalMs);
 
         cout << "\n" << formatearJsonBonito(jsonFinal) << endl;
-        registrarLogConsulta(rutaLog, jsonFinal);
+        registrarLogConsulta(rutaLog, construirLineaLog(jsonFinal));
     }
 
+    if (senalInterrupcion) {
+        cin.clear();
+        cout << "\nSenal de interrupcion recibida." << endl;
+    }
     cout << "\nCerrando procesos y liberando recursos IPC..." << endl;
     fifoACache << CMD_SALIR << "\n";
     fifoACache.flush();

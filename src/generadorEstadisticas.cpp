@@ -69,38 +69,16 @@ static int prepararArchivoLogs(const string& rutaLogs) {
         }
     }
     leerLog.close();
-
-    // La primera línea es el encabezado; si solo está el encabezado, el primer ID es 1
     return (lineasNoVacias <= 1) ? 1 : lineasNoVacias;
 }
 
-static bool CrearArchivoTransferenciaCSV(const string& rutaCsv, const vector<int>& Eje_x, const vector<int>& Eje_y) {
-    fs::path pathCsv(rutaCsv);
-    if (pathCsv.has_parent_path()) {
-        error_code ec;
-        fs::create_directories(pathCsv.parent_path(), ec);
-    }
+static bool configurarNThreads(int cantidad, int &nThreadsConfigurado) {
+    string valor = to_string(cantidad);
+    if (setenv("N_THREADS", valor.c_str(), 1) != 0) return false;
 
-    ofstream archivoCsv(rutaCsv, ios::trunc);
-    if (!archivoCsv.is_open()) {
-        cerr << "Error: No se pudo crear el archivo " << rutaCsv << endl;
-        return false;
-    }
-
-    archivoCsv << "threads,tiempo_ms\n";
-    size_t n = min(Eje_x.size(), Eje_y.size());
-    for (size_t i = 0; i < n; ++i) {
-        archivoCsv << Eje_x[i] << "," << Eje_y[i] << "\n";
-    }
-    archivoCsv.close();
-    return true;
-}
-
-static void EliminarArchivoTransferenciaCSV(const string& rutaCsv) {
-    error_code ec;
-    if (fs::exists(rutaCsv, ec)) {
-        fs::remove(rutaCsv, ec);
-    }
+    const char* envNThreads = getenv("N_THREADS");
+    if (!envNThreads) return false;
+    return esEntero(string(envNThreads), nThreadsConfigurado) && nThreadsConfigurado > 0;
 }
 
 int main() {
@@ -132,7 +110,6 @@ int main() {
     string rutaArchivoLogs = envEstadisticasLogFile;
     string rutaGraficador = envGraficadorFile;
 
-    // Recoger entrada de threads
     do {
         CANT_THREADS = {1, 2, 4, 8, 16};
         entradaInvalida = false;
@@ -164,11 +141,9 @@ int main() {
 
         if (numero == 0) return 0;
 
-        // Ordenar y quitar duplicados en caso de que se repita algún número
         sort(CANT_THREADS.begin(), CANT_THREADS.end());
     CANT_THREADS.erase(unique(CANT_THREADS.begin(), CANT_THREADS.end()), CANT_THREADS.end());
 
-    // Cargar lista de libros
     const char* envLibrosDir = getenv("LIBROS_DIR");
     if (!envLibrosDir || string(envLibrosDir).empty()) {
         cerr << "Error: La variable de entorno LIBROS_DIR no esta definida." << endl;
@@ -198,17 +173,24 @@ int main() {
     for (int num : CANT_THREADS) cout << num << " ";
     cout << "] Threads\n" << endl;
 
-    // Ejecutar benchmark y guardar logs
     vector<int> tiempos;
     tiempos.reserve(CANT_THREADS.size());
+    int primerIdEjecucion = siguienteIdLog;
 
     for (int num : CANT_THREADS) {
         map<string, map<int, int>> indiceTemporal;
 
+        int nThreadsConfigurado = 0;
+        if (!configurarNThreads(num, nThreadsConfigurado)) {
+            cerr << "Error: No se pudo configurar N_THREADS=" << num << "." << endl;
+            archivoLogs.close();
+            return 1;
+        }
+
         auto horaInicio = chrono::system_clock::now();
         auto inicio = chrono::steady_clock::now();
 
-        bool exito = ejecutarIndexacionParalela(listaLibros, num, indiceTemporal, true);
+        bool exito = ejecutarIndexacionParalela(listaLibros, nThreadsConfigurado, indiceTemporal, true);
 
         auto fin = chrono::steady_clock::now();
         auto horaTermino = chrono::system_clock::now();
@@ -226,46 +208,36 @@ int main() {
         archivoLogs << siguienteIdLog++ << ","
         << formatearTimestamp(horaInicio) << ","
         << formatearTimestamp(horaTermino) << ","
-        << num << ","
+        << nThreadsConfigurado << ","
         << listaLibros.size() << ","
         << duracionMs << "\n";
 
-        cout << "Threads: " << num << " -> " << duracionMs << " ms" << endl;
+        archivoLogs.flush();
+
+        cout << "Threads: " << nThreadsConfigurado << " -> " << duracionMs << " ms" << endl;
     }
     archivoLogs.close();
-
-    // Ruta relativa a este archivo .cpp para el CSV temporal
-    fs::path dirEsteArchivo = fs::absolute(fs::path(__FILE__)).parent_path();
-    string rutaCsv = (dirEsteArchivo / "tiempos_temp.csv").string();
+    int ultimoIdEjecucion = siguienteIdLog - 1;
 
     cout << "\nGenerando graficos..." << endl;
 
     string rutaSalidaLinea = (fs::path(rutaCarpetaGraficos) / "grafico_Tiempo_vs_Thread.png").string();
+    string rutaSalidaSpeedup = (fs::path(rutaCarpetaGraficos) / "grafico_Speedup_vs_Thread.png").string();
+    string rutaSalidaProductividad = (fs::path(rutaCarpetaGraficos) / "grafico_Productividad_vs_Thread.png").string();
 
-    // Crear el csv de transferencia con los pares (x,y)
-    if (!CrearArchivoTransferenciaCSV(rutaCsv, CANT_THREADS, tiempos)) {
-        return 1;
-    }
+    string cmdGraficos = "python3 \"" + rutaGraficador + "\" "
+    "\"" + rutaArchivoLogs + "\" "
+    "\"" + rutaCarpetaGraficos + "\" "
+    + to_string(primerIdEjecucion) + " "
+    + to_string(ultimoIdEjecucion);
 
-    string cmdLinea = "python3 \"" + rutaGraficador + "\" "
-    "\"" + rutaSalidaLinea + "\" "
-    "\"Rendimiento de Indexacion Paralela\" "
-    "\"Threads\" "
-    "\"Tiempo (ms)\" "
-    "\"" + rutaCsv + "\" "
-    "\"#2563eb\" "
-    "\"linea\"";
+    int estadoGraficos = system(cmdGraficos.c_str());
 
-    int estadoLinea = system(cmdLinea.c_str());
-
-    EliminarArchivoTransferenciaCSV(rutaCsv);
-
-    if (estadoLinea != 0) {
+    if (estadoGraficos != 0) {
         cerr << "Error al generar los graficos." << endl;
         return 1;
     }
 
-    // Calcular mejor tiempo para el resumen
     auto itMin = min_element(tiempos.begin(), tiempos.end());
     size_t idxMin = distance(tiempos.begin(), itMin);
 
@@ -283,6 +255,8 @@ int main() {
     cout << "\nUbicacion de archivos generados:" << endl;
     cout << " - Archivo de logs:      " << fs::weakly_canonical(rutaArchivoLogs).string() << endl;
     cout << " - Grafico de Tiempo vs Threads:    " << fs::weakly_canonical(rutaSalidaLinea).string() << endl;
+    cout << " - Grafico de Speedup vs Threads:   " << fs::weakly_canonical(rutaSalidaSpeedup).string() << endl;
+    cout << " - Grafico de Productividad:        " << fs::weakly_canonical(rutaSalidaProductividad).string() << endl;
     cout << "==========================================" << endl;
 
     return 0;

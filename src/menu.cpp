@@ -30,6 +30,7 @@ void mostrarMenuPrincipal(const std::string &usuario, const std::string &perfil)
     cout << "8. Crear indice invertido" << endl;
     cout << "9. Buscador SistOpe" << endl;
     cout << "10. Análisis de rendimiento del índice invertido" << endl;
+    cout << "11. Estadísticas del juego multiplayer" << endl;
     cout << "-----------------------------------" << endl;
     cout << "0. Salir" << endl;
     cout << "===================================" << endl;
@@ -246,9 +247,30 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
             }
             fMapa.close();
 
-            int estado = system(pathBuscador);
+            string comandoBuscador = "\"" + string(pathBuscador) + "\"";
+            int estado = system(comandoBuscador.c_str());
             if (estado != 0) {
                 cout << "Aviso: El proceso buscador finalizo con codigo " << estado << "." << endl;
+            }
+
+            const char* pathAnalisis = getenv("PATH_ANALISIS_BUSCADOR");
+            const char* pathLogBuscador = getenv("PATH_LOG_BUSCADOR");
+            const char* pathGraficosBuscador = getenv("PATH_GRAFICOS_BUSCADOR");
+
+            if (!pathAnalisis || string(pathAnalisis).empty() ||
+                !pathLogBuscador || string(pathLogBuscador).empty() ||
+                !pathGraficosBuscador || string(pathGraficosBuscador).empty()) {
+                cout << "Error: Faltan las variables PATH_ANALISIS_BUSCADOR, PATH_LOG_BUSCADOR o PATH_GRAFICOS_BUSCADOR en .env." << endl;
+            } else if (!std::filesystem::exists(pathAnalisis)) {
+                cout << "Error: No se encontro el analisis del buscador en '" << pathAnalisis << "'." << endl;
+            } else if (!std::filesystem::exists(pathLogBuscador)) {
+                cout << "Aviso: Aun no existe el log de consultas '" << pathLogBuscador << "', no se generan graficos." << endl;
+            } else {
+                string comandoAnalisis = "python3 \"" + string(pathAnalisis) + "\" \"" +
+                                         string(pathLogBuscador) + "\" \"" + string(pathGraficosBuscador) + "\"";
+                if (system(comandoAnalisis.c_str()) != 0) {
+                    cout << "Error: El analisis de rendimiento de la cache finalizo con errores." << endl;
+                }
             }
 
             int opcVolver = 0;
@@ -281,6 +303,43 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
                     }
                 }
             }
+            break;
+        }
+
+        case 11: {
+            cout << "\n--- ESTADISTICAS DEL JUEGO MULTIPLAYER ---" << endl;
+            const char* pathPython = getenv("PATH_PYTHON_ESTADISTICAS");
+            const char* pathLogJuego = getenv("GAME_LOG_FILE");
+            const char* pathGraficosJuego = getenv("PATH_GRAFICOS_JUEGO");
+
+            if (!pathPython || string(pathPython).empty()) {
+                cout << "Error: La variable PATH_PYTHON_ESTADISTICAS no esta definida en .env." << endl;
+            } else if (!pathLogJuego || string(pathLogJuego).empty()) {
+                cout << "Error: La variable GAME_LOG_FILE no esta definida en .env." << endl;
+            } else if (!pathGraficosJuego || string(pathGraficosJuego).empty()) {
+                cout << "Error: La variable PATH_GRAFICOS_JUEGO no esta definida en .env." << endl;
+            } else if (!std::filesystem::exists(pathPython)) {
+                cout << "Error: No se encontro el programa de estadisticas en '" << pathPython << "'." << endl;
+            } else {
+                ifstream fLogJuego(pathLogJuego);
+                if (!fLogJuego.is_open()) {
+                    cout << "Error: No se puede leer el log del juego en '" << pathLogJuego
+                         << "'. Juegue al menos una partida (opcion 3)." << endl;
+                } else {
+                    fLogJuego.close();
+                    string comando = "python3 \"" + string(pathPython) + "\" \"" +
+                                     string(pathLogJuego) + "\" \"" + string(pathGraficosJuego) + "\"";
+                    if (system(comando.c_str()) != 0) {
+                        cout << "Error: La generacion de estadisticas del juego finalizo con errores." << endl;
+                    }
+                }
+            }
+
+            int opcVolver = 0;
+            do {
+                cout << "\n1. VOLVER\nOpcion: ";
+                cin >> opcVolver;
+            } while (opcVolver != 1);
             break;
         }
     }

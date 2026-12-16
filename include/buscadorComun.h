@@ -13,6 +13,7 @@ const std::string FIFO_CACHE_A_BUSCADOR = "/tmp/sistope_cache_busc.fifo";
 const std::string FIFO_CACHE_A_MOTOR    = "/tmp/sistope_cache_motor.fifo";
 const std::string FIFO_MOTOR_A_CACHE    = "/tmp/sistope_motor_cache.fifo";
 const std::string CMD_SALIR = "__SALIR__";
+const std::string CMD_LISTO = "__LISTO__";
 
 inline bool parsearEnteroPositivo(const std::string &str, int &salida) {
     if (str.empty()) return false;
@@ -97,7 +98,12 @@ inline std::string formatearJsonBonito(const std::string &jsonCompacto) {
             enComillas = !enComillas;
             resultado += c;
         } else if (!enComillas) {
-            if (c == '{' || c == '[') {
+            if ((c == '{' || c == '[') && i + 1 < jsonCompacto.size() &&
+                (jsonCompacto[i + 1] == '}' || jsonCompacto[i + 1] == ']')) {
+                resultado += c;
+                resultado += jsonCompacto[i + 1];
+                ++i;
+            } else if (c == '{' || c == '[') {
                 resultado += c;
                 resultado += '\n';
                 nivel++;

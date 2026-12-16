@@ -7,6 +7,10 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <cstdio>
+#include <cctype>
+#include <algorithm>
+#include <fstream>
 #include <ctime>
 #include <filesystem>
 #include <iostream>
@@ -49,12 +53,48 @@ private:
 };
 
 static string marcaTiempo() {
-    time_t ahora = time(nullptr);
+    auto instante = chrono::system_clock::now();
+    time_t ahora = chrono::system_clock::to_time_t(instante);
+    long milisegundos = static_cast<long>(
+        chrono::duration_cast<chrono::milliseconds>(instante.time_since_epoch()).count() % 1000);
     tm informacion;
     localtime_r(&ahora, &informacion);
     char texto[32];
     strftime(texto, sizeof(texto), "%Y-%m-%d %H:%M:%S", &informacion);
-    return texto;
+    char textoMs[8];
+    snprintf(textoMs, sizeof(textoMs), ".%03ld", milisegundos);
+    return string(texto) + textoMs;
+}
+
+static bool esNumeroPositivo(const string &texto) {
+    if (texto.empty()) return false;
+    for (unsigned char c : texto) {
+        if (!isdigit(c)) return false;
+    }
+    return true;
+}
+
+static int siguienteIdPartida(const string &rutaLog) {
+    ifstream archivo(rutaLog);
+    if (!archivo.is_open()) return 1;
+
+    int maximoId = 0;
+    int sesionesAntiguas = 0;
+    string linea;
+    while (getline(archivo, linea)) {
+        size_t separador = linea.find(';');
+        if (separador == string::npos) continue;
+        string primerCampo = linea.substr(0, separador);
+        if (esNumeroPositivo(primerCampo)) {
+            try {
+                maximoId = max(maximoId, stoi(primerCampo));
+            } catch (...) {
+            }
+        } else if (linea.find(";INICIA_SERVIDOR") != string::npos) {
+            sesionesAntiguas++;
+        }
+    }
+    return max(maximoId, sesionesAntiguas) + 1;
 }
 
 static string limpiarCampoLog(const string &texto) {
@@ -99,7 +139,7 @@ ServidorJuego::~ServidorJuego() {
 void ServidorJuego::registrarLog(const string &jugador, const string &equipo,
                                  const string &accion, const string &detalle) {
     Cerrojo cerrojo(&semLog);
-    string linea = marcaTiempo() + ";" + limpiarCampoLog(jugador) + ";" + limpiarCampoLog(equipo) + ";" + accion;
+    string linea = to_string(idPartida) + ";" + marcaTiempo() + ";" + limpiarCampoLog(jugador) + ";" + limpiarCampoLog(equipo) + ";" + accion;
     if (!detalle.empty()) linea += ";" + detalle;
     if (archivoLog.is_open()) {
         archivoLog << linea << "\n";
@@ -120,6 +160,7 @@ bool ServidorJuego::iniciar(string &error) {
         error_code codigo;
         fs::create_directories(rutaLog.parent_path(), codigo);
     }
+    idPartida = siguienteIdPartida(config.archivoLog);
     archivoLog.open(config.archivoLog, ios::app);
     if (!archivoLog.is_open()) {
         error = "No se pudo abrir el archivo de log '" + config.archivoLog + "'.";
@@ -150,7 +191,7 @@ bool ServidorJuego::iniciar(string &error) {
 
     registrarLog("SERVIDOR", "-", "INICIA_SERVIDOR",
                  "puerto=" + to_string(config.puerto) + " tablero=" + to_string(config.tamanoTablero) +
-                 " dado=" + to_string(config.carasDado));
+                 " dado=" + to_string(config.carasDado) + " partida=" + to_string(idPartida));
     return true;
 }
 

@@ -42,6 +42,7 @@ private:
     ConfigJuego config;
     int descriptorEscucha = -1;
     std::ofstream archivoLog;
+    int idPartida = 0;
     sem_t semEstado;
     sem_t semLog;
     bool semaforosListos = false;

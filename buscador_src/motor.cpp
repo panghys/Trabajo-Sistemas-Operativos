@@ -9,6 +9,7 @@
 #include <chrono>
 #include <iomanip>
 #include <cstdlib>
+#include <csignal>
 #include <unistd.h>
 #include "../include/config.h"
 #include "../include/buscadorComun.h"
@@ -43,6 +44,9 @@ static bool cargarMapaLibros(const string &rutaMapa, unordered_map<int, string> 
             if (!nombre.empty() && nombre.back() == '\r') {
                 nombre.pop_back();
             }
+            if (nombre.size() > 4 && nombre.compare(nombre.size() - 4, 4, ".txt") == 0) {
+                nombre.erase(nombre.size() - 4);
+            }
             mapaLibros[id] = nombre;
         }
     }
@@ -76,8 +80,11 @@ static bool cargarIndiceInvertido(const string &rutaIndice, unordered_map<string
                 break;
             }
 
-            int idLib = stoi(linea.substr(abre + 1, coma - abre - 1));
-            int cant = stoi(linea.substr(coma + 1, cierra - coma - 1));
+            int idLib = 0, cant = 0;
+            if (!parsearEnteroPositivo(linea.substr(abre + 1, coma - abre - 1), idLib) ||
+                !parsearEnteroPositivo(linea.substr(coma + 1, cierra - coma - 1), cant)) {
+                break;
+            }
             listaPostings.push_back({idLib, cant});
 
             cursor = cierra + 1;
@@ -138,7 +145,6 @@ static string procesarConsultaJson(
         return a.idLibro < b.idLibro;
     });
 
-    int totalEncontrados = static_cast<int>(ranking.size());
     if (static_cast<int>(ranking.size()) > topK) {
         ranking.resize(topK);
     }
@@ -165,7 +171,16 @@ static string procesarConsultaJson(
     return json.str();
 }
 
+static void liberarFifosPorError() {
+    ifstream fifoEntrada(FIFO_CACHE_A_MOTOR);
+    ofstream fifoSalida(FIFO_MOTOR_A_CACHE);
+    fifoEntrada.close();
+    fifoSalida.close();
+}
+
 int main(int argc, char* argv[]) {
+    signal(SIGINT, SIG_IGN);
+    signal(SIGPIPE, SIG_IGN);
     getEnvVariable();
 
     const char* envIndice = getenv("INDICE_FILE");
@@ -174,24 +189,28 @@ int main(int argc, char* argv[]) {
 
     if (!envIndice || !envMapa || !envTopK) {
         cerr << "[MOTOR] Error: Faltan variables INDICE_FILE, MAPA_LIBROS_FILE o TOPK en .env." << endl;
+        liberarFifosPorError();
         return 1;
     }
 
     int topK = 0;
     if (!parsearEnteroPositivo(string(envTopK), topK)) {
         cerr << "[MOTOR] Error: TOPK debe ser un entero positivo mayor a 0." << endl;
+        liberarFifosPorError();
         return 1;
     }
 
     unordered_map<int, string> mapaLibros;
     if (!cargarMapaLibros(envMapa, mapaLibros)) {
         cerr << "[MOTOR] Error: No se pudo cargar el mapa de libros desde '" << envMapa << "'." << endl;
+        liberarFifosPorError();
         return 1;
     }
 
     unordered_map<string, vector<Posting>> indice;
     if (!cargarIndiceInvertido(envIndice, indice)) {
         cerr << "[MOTOR] Error: No se pudo cargar el indice invertido desde '" << envIndice << "'." << endl;
+        liberarFifosPorError();
         return 1;
     }
 
@@ -206,6 +225,9 @@ int main(int argc, char* argv[]) {
         cerr << "[MOTOR] Error: No se pudo abrir FIFO de salida " << FIFO_MOTOR_A_CACHE << endl;
         return 1;
     }
+
+    fifoSalida << CMD_LISTO << "\n";
+    fifoSalida.flush();
 
     string consulta;
     while (getline(fifoEntrada, consulta)) {

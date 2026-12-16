@@ -23,6 +23,16 @@ struct EntradaCache {
 
 
 static string normalizarClaveCache(const string &consulta) {
+    vector<string> tokens = tokenizarConsulta(consulta);
+    if (!tokens.empty()) {
+        string clave;
+        for (size_t i = 0; i < tokens.size(); ++i) {
+            if (i > 0) clave += ' ';
+            clave += tokens[i];
+        }
+        return clave;
+    }
+
     size_t inicio = consulta.find_first_not_of(" \t\r\n");
     if (inicio == string::npos) return "";
     size_t fin = consulta.find_last_not_of(" \t\r\n");
@@ -130,8 +140,8 @@ static string atenderConsulta(
     fifoAMotor.flush();
 
     string respuestaMotorJson;
-    if (!getline(fifoDeMotor, respuestaMotorJson) || respuestaMotorJson.empty()) {
-        return construirRespuestaCacheJson(consultaOriginal, "MOTOR_BUSQUEDA", tiempoCacheMs, 0.0, 0, "[]");
+    if (!fifoAMotor.good() || !getline(fifoDeMotor, respuestaMotorJson) || respuestaMotorJson.empty()) {
+        return "";
     }
 
     int topk = static_cast<int>(extraerNumeroJson(respuestaMotorJson, "topk", 0));
@@ -157,6 +167,7 @@ static string atenderConsulta(
 }
 
 int main() {
+    signal(SIGINT, SIG_IGN);
     signal(SIGPIPE, SIG_IGN);
     getEnvVariable();
 
@@ -199,6 +210,19 @@ int main() {
         return 1;
     }
 
+    string senalMotor;
+    if (!getline(fifoDeMotor, senalMotor) || senalMotor != CMD_LISTO) {
+        cerr << "[CACHE] Error: El MOTOR DE BUSQUEDA no pudo iniciar correctamente." << endl;
+        fifoDeBuscador.close();
+        fifoABuscador.close();
+        fifoAMotor.close();
+        fifoDeMotor.close();
+        return 1;
+    }
+
+    fifoABuscador << CMD_LISTO << "\n";
+    fifoABuscador.flush();
+
     string consulta;
     while (getline(fifoDeBuscador, consulta)) {
         if (consulta == CMD_SALIR) {
@@ -215,6 +239,11 @@ int main() {
             fifoAMotor,
             fifoDeMotor
         );
+
+        if (respuestaJson.empty()) {
+            cerr << "[CACHE] Error: Se perdio la comunicacion con el MOTOR DE BUSQUEDA." << endl;
+            break;
+        }
 
         fifoABuscador << respuestaJson << "\n";
         fifoABuscador.flush();
