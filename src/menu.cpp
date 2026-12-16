@@ -2,6 +2,8 @@
 #include <fstream>
 #include <cctype>
 #include <unistd.h>
+#include <cstdlib>
+#include <filesystem>
 #include "../include/config.h"
 #include "../include/estructuras.h"
 #include "../include/funciones.h"
@@ -27,6 +29,7 @@ void mostrarMenuPrincipal(const std::string &usuario, const std::string &perfil)
     cout << "7. CONTEO SOBRE ARCHIVO" << endl;
     cout << "8. Crear indice invertido" << endl;
     cout << "9. Buscador SistOpe" << endl;
+    cout << "10. Análisis de rendimiento del índice invertido" << endl;
     cout << "-----------------------------------" << endl;
     cout << "0. Salir" << endl;
     cout << "===================================" << endl;
@@ -253,6 +256,31 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
                 cout << "\n1. VOLVER\nOpcion: ";
                 cin >> opcVolver;
             } while (opcVolver != 1);
+            break;
+        }
+
+        case 10: {
+            const char* envEstadisticasFile = getenv("ESTADISTICAS_FILE");
+
+            if (!envEstadisticasFile || string(envEstadisticasFile).empty()) {
+                cerr << "Error: La variable de entorno ESTADISTICAS_FILE no esta definida o es vacia." << endl;
+            } else {
+                string rutaEstadisticas = envEstadisticasFile;
+                std::error_code ec;
+
+                if (!std::filesystem::exists(rutaEstadisticas, ec) || ec) {
+                    cerr << "Error: No se encontro el ejecutable de estadisticas en '"
+                    << rutaEstadisticas << "'." << endl;
+                } else {
+                    // Se encierra entre comillas por si la ruta contiene espacios
+                    string comando = "\"" + rutaEstadisticas + "\"";
+                    int estado = system(comando.c_str());
+
+                    if (estado != 0) {
+                        cerr << "Error: La ejecucion del analisis de rendimiento finalizo con errores." << endl;
+                    }
+                }
+            }
             break;
         }
     }
