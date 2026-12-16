@@ -26,4 +26,15 @@ struct ContextoIndice {
 
 void crearIndiceInvertido();
 
+
+bool obtenerListaLibros(const std::string &rutaCarpetaLibros, std::vector<LibroTrabajo> &listaLibros);
+
+
+bool ejecutarIndexacionParalela(
+    const std::vector<LibroTrabajo> &listaLibros,
+    int nThreads,
+    std::map<std::string, std::map<int, int>> &indiceSalida,
+    bool silencioso = false
+);
+
 #endif
