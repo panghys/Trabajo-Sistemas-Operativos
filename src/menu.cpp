@@ -3,6 +3,7 @@
 #include <cctype>
 #include <unistd.h>
 #include <cstdlib>
+#include <limits>
 #include <filesystem>
 #include "../include/config.h"
 #include "../include/estructuras.h"
@@ -14,6 +15,25 @@
 
 using namespace std;
 
+static void esperarVolver() {
+    int opc = 0;
+    do {
+        cout << "\n1. VOLVER\nOpcion: ";
+        if (!(cin >> opc)) {
+            if (cin.eof()) return;
+            cin.clear();
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            cout << "Opcion invalida. Ingrese 1 para volver." << endl;
+            opc = 0;
+            continue;
+        }
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+        if (opc != 1) {
+            cout << "Opcion invalida. Ingrese 1 para volver." << endl;
+        }
+    } while (opc != 1);
+}
+
 void mostrarMenuPrincipal(const std::string &usuario, const std::string &perfil) {
     cout << "\n===================================" << endl;
     cout << "        SISTEMA DE GESTION         " << endl;
@@ -22,7 +42,7 @@ void mostrarMenuPrincipal(const std::string &usuario, const std::string &perfil)
     cout << "=====================================" << endl;
     cout << "1. Admin de usuarios y perfiles" << endl;
     cout << "2. Multiplica matrices NxM" << endl;
-    cout << "3. Juego (En construccion)" << endl;
+    cout << "3. Juego multiplayer" << endl;
     cout << "4. Es palindromo?" << endl;
     cout << "5. Calcular f(x) = x^2 + 2x + 8" << endl;
     cout << "6. CONTEO SOBRE TEXTO" << endl;
@@ -90,9 +110,10 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
         case 2: {
             cout << "\n--- MULTIPLICANDO MATRICES NxM ---" << endl;
             string rutaA, rutaB, separadorStr;
-            cout << "Ruta Matriz A: "; cin >> rutaA;
-            cout << "Ruta Matriz B: "; cin >> rutaB;
-            cout << "Separador: "; cin >> separadorStr;
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            cout << "Ruta Matriz A: "; getline(cin, rutaA);
+            cout << "Ruta Matriz B: "; getline(cin, rutaB);
+            cout << "Separador: "; getline(cin, separadorStr);
 
             #ifdef _WIN32
                 string comando = "multi.exe \"" + rutaA + "\" \"" + rutaB + "\" \"" + separadorStr + "\" \"" + usuario + "\" \"" + perfil + "\"";
@@ -125,35 +146,42 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
 
         
         case 4: {
-            int opcPal;
+            int opcPal = 0;
 
-            do{
+            do {
                 cout << "\n--- ES PALINDROMO? ---" << endl;
                 cout << "1. Validar un texto" << endl;
                 cout << "2. Cancelar" << endl;
                 cout << "Opcion: ";
 
-                cin >> opcPal;
-                cin.ignore(); 
-            
+                if (!(cin >> opcPal)) {
+                    if (cin.eof()) break;
+                    cin.clear();
+                    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+                    cout << "\nOpción invalida. Intente nuevamente." << endl;
+                    opcPal = 0;
+                    continue;
+                }
+                cin.ignore(numeric_limits<streamsize>::max(), '\n');
+
                 if (opcPal == 1) {
                     cout << "Ingrese el texto a validar: ";
                     string texto;
                     getline(cin, texto);
-                    
+
                     if (esPalindromo(texto))
-                        cout << "\nResultado: SI es palindromo." << endl;
-                    else 
-                        cout << "\nResultado: NO es palindromo." << endl;
+                        cout << "\nResultado: SI es palíndromo." << endl;
+                    else
+                        cout << "\nResultado: NO es palíndromo." << endl;
                 }
                 else if (opcPal == 2) {
-                    cout << "\nVolviendo al menu principal..." << endl;
+                    cout << "\nVolviendo al menú principal..." << endl;
                 }
-                else{
-                    cout << "\nOpcion invalida. Intente nuevamente." << endl;
+                else {
+                    cout << "\nOpción invalida. Intente nuevamente." << endl;
                 }
             } while (opcPal != 2);
-            
+
             break;
         }
         
@@ -161,16 +189,17 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
             cout << "\n--- CALCULAR f(x) = x*x + 2x + 8 ---" << endl;
             cout << "Ingrese el valor de X (numero real): ";
             double x;
-            cin >> x;
+            if (!(cin >> x)) {
+                cin.clear();
+                cin.ignore(numeric_limits<streamsize>::max(), '\n');
+                cout << "Error: debe ingresar un numero." << endl;
+                break;
+            }
             
             cout << "\nf(" << x << ") = (" << x << "*" << x << ") + (2*" << x << ") + 8" << endl;
             cout << "Resultado: " << calcularFx(x) << endl;
             
-            int opcVolver = 0;
-            do {
-                cout << "\n1. VOLVER\nOpcion: ";
-                cin >> opcVolver;
-            } while (opcVolver != 1);
+            esperarVolver();
             break;
         }
         
@@ -179,11 +208,7 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
             cout << "Analizando archivo: " << archivo << endl;
             realizarConteoArchivo(archivo);
             
-            int opcVolver = 0;
-            do {
-                cout << "\n1. VOLVER\nOpcion: ";
-                cin >> opcVolver;
-            } while (opcVolver != 1);
+            esperarVolver();
             break;
         }
         
@@ -191,25 +216,18 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
             cout << "\n--- CONTEO SOBRE ARCHIVO ---" << endl;
             cout << "Ruta del archivo a analizar: ";
             string ruta;
-            cin >> ruta;
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            getline(cin, ruta);
             realizarConteoArchivo(ruta);
             
-            int opcVolver = 0;
-            do {
-                cout << "\n1. VOLVER\nOpcion: ";
-                cin >> opcVolver;
-            } while (opcVolver != 1);
+            esperarVolver();
             break;
         }
 
         case 8: {
             crearIndiceInvertido();
 
-            int opcVolver = 0;
-            do {
-                cout << "\n1. VOLVER\nOpcion: ";
-                cin >> opcVolver;
-            } while (opcVolver != 1);
+            esperarVolver();
             break;
         }
         case 9: {
@@ -273,11 +291,7 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
                 }
             }
 
-            int opcVolver = 0;
-            do {
-                cout << "\n1. VOLVER\nOpcion: ";
-                cin >> opcVolver;
-            } while (opcVolver != 1);
+            esperarVolver();
             break;
         }
 
@@ -335,11 +349,7 @@ void ejecutarOpcion(int opcion, ListaUsuarios &lUsers, ListaPerfiles &lProfiles,
                 }
             }
 
-            int opcVolver = 0;
-            do {
-                cout << "\n1. VOLVER\nOpcion: ";
-                cin >> opcVolver;
-            } while (opcVolver != 1);
+            esperarVolver();
             break;
         }
     }

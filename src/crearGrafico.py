@@ -77,7 +77,10 @@ def generar_grafico(
     ax.set_xlabel(titulo_x, fontsize=11, fontweight="bold")
     ax.set_ylabel(titulo_y, fontsize=11, fontweight="bold")
     ax.grid(True, linestyle="--", alpha=0.5)
-    ax.set_ylim(bottom=0, top=max(valores_y) * 1.15 if max(valores_y) > 0 else 1)
+    tope = max(valores_y)
+    if referencia:
+        tope = max(tope, max(y for _, y in referencia))
+    ax.set_ylim(bottom=0, top=tope * 1.15 if tope > 0 else 1)
 
     salida = Path(ruta_guardado)
     salida.parent.mkdir(parents=True, exist_ok=True)

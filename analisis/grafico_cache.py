@@ -1,5 +1,6 @@
 import json
 import sys
+from matplotlib.ticker import FuncFormatter, MaxNLocator
 from pathlib import Path
 import matplotlib
 
@@ -100,11 +101,15 @@ def grafico_secuencia(registros: list[dict], ruta: Path) -> None:
         ax.scatter([], [], c=COLORES[origen], s=40, label=etiqueta)
 
     ax.set_yscale("log")
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    formato = FuncFormatter(lambda v, _: f"{v:g}")
+    ax.yaxis.set_major_formatter(formato)
+    ax.yaxis.set_minor_formatter(formato)
     ax.set_title("Tiempo total de cada consulta en orden de ejecución", fontsize=13, fontweight="bold", pad=12)
     ax.set_xlabel("N° de consulta", fontsize=11, fontweight="bold")
     ax.set_ylabel("Tiempo total (ms, escala logarítmica)", fontsize=11, fontweight="bold")
     ax.grid(True, linestyle="--", alpha=0.5)
-    ax.legend()
+    ax.legend(loc="upper left")
     fig.tight_layout()
     fig.savefig(ruta, dpi=150)
     plt.close(fig)

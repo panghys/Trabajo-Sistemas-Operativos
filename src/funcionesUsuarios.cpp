@@ -79,7 +79,12 @@ void ingresarUsuario(ListaUsuarios &lUsers) {
     int opcPerfil = 0;
     while (opcPerfil != 1 && opcPerfil != 2) {
         cout << "Seleccione Perfil (1. GENERAL / 2. ADMIN): ";
-        cin >> opcPerfil;
+        if (!(cin >> opcPerfil)) {
+            cin.clear();
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            opcPerfil = 0;
+            continue;
+        }
         if (opcPerfil == 1) strcpy(u.perfil, "GENERAL");
         else if (opcPerfil == 2) strcpy(u.perfil, "ADMIN");
     }

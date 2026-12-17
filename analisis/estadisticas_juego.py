@@ -98,6 +98,10 @@ def construir_partidas(eventos: list[dict]) -> dict[int, dict]:
                         pass
         elif accion == "UNE_EQUIPO" and e["equipo"] != "-":
             p["jugadores"][e["equipo"]].add(e["jugador"])
+        elif accion == "DESCONECTA" and p["inicio"] is None and e["equipo"] != "-":
+            p["jugadores"][e["equipo"]].discard(e["jugador"])
+            if not p["jugadores"][e["equipo"]]:
+                del p["jugadores"][e["equipo"]]
         elif accion == "INICIA_PARTIDA" and p["inicio"] is None:
             p["inicio"] = e["fecha"]
         elif accion == "TERMINA_PARTIDA" and p["fin"] is None:
@@ -133,7 +137,9 @@ def estadistica_jugadores_por_equipo(partidas: dict[int, dict], ruta: Path) -> s
     ax.set_ylabel("Cantidad de jugadores", fontsize=11, fontweight="bold")
     ax.yaxis.get_major_locator().set_params(integer=True)
     ax.grid(True, axis="y", linestyle="--", alpha=0.5)
-    ax.legend(title="Equipo")
+    maximo = max(len(s) for p in partidas.values() for s in p["jugadores"].values())
+    ax.set_ylim(0, maximo*1.35)
+    ax.legend(title="Equipo", ncol=len(equipos), loc="upper right")
     guardar_figura(fig, ruta)
     return None
 
@@ -264,10 +270,12 @@ def estadistica_tiempo_respuesta(partidas: dict[int, dict], ruta: Path, maximo_j
     ax.set_xticklabels([f"{j}\n(n={len(tiempos[j])})" for j in jugadores], rotation=45, ha="right", fontsize=8)
     titulo = "Tiempo de respuesta por jugador (inicio de turno → lanzamiento)"
     if len(tiempos) > maximo_jugadores:
-        titulo += f"\n{maximo_jugadores} jugadores con más turnos de {len(tiempos)}"
+        titulo += f"\nMostrando los {maximo_jugadores} jugadores con más turnos (de {len(tiempos)} en total)"
     ax.set_title(titulo, fontsize=13, fontweight="bold", pad=12)
     ax.set_xlabel("Jugador (cantidad de turnos medidos)", fontsize=11, fontweight="bold")
-    ax.set_ylabel("Tiempo de respuesta (s)", fontsize=11, fontweight="bold")
+    
+    ax.set_yscale("log")
+    ax.set_ylabel("Tiempo de respuesta (s, escala logarítmica)", fontsize=11, fontweight="bold")
     ax.grid(True, axis="y", linestyle="--", alpha=0.5)
     ax.plot([], [], marker="^", color="green", linestyle="", label="Promedio")
     ax.plot([], [], color="#1d4ed8", label="Mediana")

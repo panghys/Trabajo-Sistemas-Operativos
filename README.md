@@ -20,13 +20,21 @@ El proyecto está pensado para Linux. Utiliza procesos, FIFOs, threads, semáfor
 
 - `g++` con soporte para C++17.
 - `make`.
-- Python 3.
+- Python 3.10 o superior.
 - `matplotlib` (dependencia Python incluida en `requirements.txt`).
+
+Probado con `g++ 13.3.0` y Python 3.12.3 en Ubuntu 24.04 (WSL).
 
 Instalar la dependencia Python:
 
 ```bash
 python3 -m pip install -r requirements.txt
+```
+
+En Ubuntu/WSL, si `pip` rechaza la instalación (error `externally-managed-environment`), usar:
+
+```bash
+sudo apt install python3-matplotlib
 ```
 
 ## 3. Compilación y ejecución
@@ -70,10 +78,17 @@ make
 
 El programa requiere los argumentos `-u` (usuario), `-p` (contraseña) y `-f` (archivo utilizado por las funciones que lo necesitan). Si la base de usuarios está vacía, crea el administrador inicial `admin` con contraseña `1234` y solicita volver a ejecutar el programa.
 
-Las opciones nuevas del menú son:
+### Opciones del menú
 
 | Opción | Funcionalidad |
 |---|---|
+| `1` | Administración de usuarios y perfiles (según los permisos del perfil). |
+| `2` | Multiplicación de matrices NxM desde archivos. |
+| `3` | Juego multiplayer: inicia el servidor y un cliente. Los demás jugadores se conectan con `./cliente` desde otras terminales. |
+| `4` | Comprobación de palíndromos. |
+| `5` | Cálculo de `f(x) = x² + 2x + 8`. |
+| `6` | Conteo sobre texto. |
+| `7` | Conteo sobre archivo (la ruta se ingresa al elegir la opción y admite espacios). |
 | `8` | Crear el índice invertido y el mapa de libros. |
 | `9` | Buscador SistOpe y análisis de rendimiento de la caché. |
 | `10` | Análisis de rendimiento del índice invertido. |
@@ -126,7 +141,7 @@ Las rutas relativas se interpretan respecto del directorio de trabajo actual. La
 | `ESTADISTICAS_FILE` | Ejecutable coordinador del análisis de rendimiento. | `./estadisticas` |
 | `ESTADISTICAS_LOG_FILE` | Log CSV de las ejecuciones de rendimiento. | `data/estadisticas.log` |
 | `GRAFICADOR_FILE` | Script Python que procesa el log de rendimiento. | `src/crearGrafico.py` |
-| `GRAFICOS_DIR` | Directorio de salida de los gráficos de rendimiento. | `ESTADISTICAS` |
+| `GRAFICOS_DIR` | Directorio de salida de los gráficos de rendimiento. No usar el nombre de un ejecutable (por ejemplo `estadisticas`). | `graficos/rendimiento` |
 | `PATH_PYTHON_ESTADISTICAS` | Script Python de estadísticas del juego. | `analisis/estadisticas_juego.py` |
 | `PATH_GRAFICOS_JUEGO` | Directorio de salida de los gráficos del juego. | `graficos/juego` |
 
@@ -317,24 +332,41 @@ El coordinador conserva los registros anteriores y agrega nuevas ejecuciones. Al
 
 Los gráficos se guardan como PNG y no se muestran automáticamente. No se espera que el tiempo disminuya siempre al aumentar los threads: la competencia por CPU y recursos compartidos puede limitar o revertir la mejora.
 
+### Resultados de una ejecución
+
+Medición con 51 libros en un equipo con 16 procesadores lógicos (`nproc`):
+
+| Threads | Tiempo (s) | Speedup (T1 / Tp) | Libros/s |
+|---|---|---|---|
+| 1 | 3,679 | 1,00 | 13,9 |
+| 2 | 2,013 | 1,83 | 25,3 |
+| 4 | 1,237 | 2,97 | 41,2 |
+| 8 | 0,907 | 4,06 | 56,2 |
+| 16 | 0,946 | 3,89 | 53,9 |
+
+El tiempo baja de 3,68 s con 1 thread a 0,91 s con 8, pero con 16 threads ya no mejora y es ligeramente peor (0,95 s). El equipo tiene 8 núcleos físicos con 2 threads por núcleo (16 procesadores lógicos): con 16 threads, dos threads comparten cada núcleo físico, lo que es coherente con que 8 sea el punto óptimo. La eficiencia cae del 91 % con 2 threads al 24 % con 16. Otras causas probables, que no se midieron por separado, son la parte secuencial del algoritmo, el acceso a los libros a través del sistema de archivos de Windows desde WSL y el costo de coordinar más threads para una carga pequeña (menos de un segundo de trabajo).
+
+En el gráfico de speedup, la línea del speedup ideal se ve curva porque los valores 1, 2, 4, 8 y 16 están igualmente espaciados en el eje X.
+
+
 ## 9. Estadísticas del juego multiplayer
 
 La opción 11 ejecuta `PATH_PYTHON_ESTADISTICAS` mediante Python. Recibe como argumentos el log `GAME_LOG_FILE` y la carpeta de salida `PATH_GRAFICOS_JUEGO`.
 
 El script valida y procesa los registros, identifica partidas, jugadores, equipos, acciones y marcas de tiempo. Las líneas inválidas se descartan y se informan. Para agrupar estadísticas por partida, se consideran los eventos asociados a partidas que cuentan con `INICIA_PARTIDA`.
 
-### Estadísticas implementadas
+### Estadísticas
 
-| N° | Estadística | Datos y cálculo | Gráfico |
-|---|---|---|---|
-| 1 | Jugadores por equipo y partida | Cuenta jugadores distintos por equipo y partida a partir de los eventos de unión. | Barras agrupadas. |
-| 2 | Partidas ganadas por equipo | Cuenta los eventos de victoria y calcula su porcentaje sobre las partidas terminadas; contempla partidas sin ganador. | Torta. |
-| 3 | Duración de partidas | Calcula la diferencia entre `INICIA_PARTIDA` y `TERMINA_PARTIDA`, en segundos. | Líneas y promedio. |
-| 4 | Resultados del dado | Cuenta los valores de `LANZA_DADO` y los compara con la frecuencia esperada según las caras del dado. | Barras y referencia esperada. |
-| 5 | Tiempo de respuesta | Calcula el tiempo entre el inicio del turno y el lanzamiento correspondiente del jugador. | Cajas y bigotes por jugador. |
-| 6 | Acciones por jugador | Cuenta lanzamientos, mensajes de chat, acciones rechazadas y desconexiones por jugador. | Barras apiladas. |
+| N° | Estadística | Objetivo | Datos y cálculo | Gráfico | Interpretación |
+|---|---|---|---|---|---|
+| 1 | Jugadores por equipo y partida | Verificar la composición de cada partida | Jugadores distintos por equipo y partida (eventos `UNE_EQUIPO`), sin contar a quienes se desconectaron antes del inicio | Barras agrupadas | En 8 de las 10 partidas jugaron 2 equipos y en 2 jugaron 4. Todos los equipos tuvieron 2 jugadores, el mínimo exigido |
+| 2 | Partidas ganadas por equipo | Comparar el desempeño de los equipos | Cuenta de eventos `GANA` y su porcentaje | Torta | Equipo A ganó 5 partidas (50 %), Equipo B 4 (40 %) y Equipo D 1 (10 %). Con 10 partidas la diferencia no es concluyente: el resultado depende del dado |
+| 3 | Duración de partidas | Medir cuánto dura una partida | `TERMINA_PARTIDA` − `INICIA_PARTIDA`, en segundos | Líneas y promedio | Promedio de 152,2 s. La partida 41 (606,8 s) es un valor atípico causado por una pausa larga de un jugador |
+| 4 | Resultados del dado | Comprobar si el dado es uniforme | Frecuencia de cada valor de `LANZA_DADO` frente a la esperada | Barras y línea de referencia | De 255 lanzamientos, se esperaban 42,5 por cara si el dado fuera uniforme. Las frecuencias observadas están cerca de ese valor (la cara 3 es la menos frecuente, con 36 lanzamientos), por lo que no hay evidencia de un dado sesgado. Con una muestra de este tamaño es normal que las caras difieran algunas unidades. |
+| 5 | Tiempo de respuesta | Medir cuánto tarda cada jugador en lanzar | Tiempo entre `INICIA_TURNO` o `CAMBIA_TURNO` y el `LANZA_DADO` de ese jugador | Cajas y bigotes | La mediana de casi todos los jugadores está entre 2 y 6 s. Un jugador tuvo un valor atípico de 490 s, que sube su promedio a 79 s; por eso se muestran mediana y promedio |
+| 6 | Acciones por jugador | Ver la participación de cada jugador | Cuenta de `LANZA_DADO`, `CHAT`, `ACCION_RECHAZADA` y `DESCONECTA` | Barras apiladas | Casi todas las acciones son lanzamientos; el chat y las acciones rechazadas son poco frecuentes |
 
-Si faltan datos para una estadística, el script informa la situación y continúa generando las que sí puede calcular. Todos los gráficos se generan en una sola ejecución.
+El log incluido en el repositorio contiene 10 partidas reales finalizadas, con las que se generaron los gráficos de este documento. Los identificadores de partida no son consecutivos porque el servidor incrementa el id en cada ejecución, aunque no llegue a iniciarse una partida. Los eventos de jugadores que se desconectan antes del inicio no se cuentan en la estadística 1. En el log, el nombre de un equipo aparece a veces con espacio (`Equipo A`) y a veces sin él (`EquipoA`); el analizador los unifica.
 
 ### Archivos generados
 
@@ -349,26 +381,35 @@ Los gráficos se guardan en `PATH_GRAFICOS_JUEGO`:
 06_acciones_por_jugador.png
 ```
 
-Para demostrar las estadísticas con datos representativos se deben registrar múltiples partidas reales finalizadas. La pauta de la entrega recomienda al menos diez. El log incluido en el repositorio contiene registros históricos y no constituye por sí solo evidencia suficiente de diez partidas completas.
-
 ## 10. Estructura relevante del proyecto
 
 ```text
 .
 ├── .env
 ├── Makefile
+├── README.md
 ├── requirements.txt
 ├── src/
 │   ├── main.cpp
 │   ├── menu.cpp
 │   ├── config.cpp
+│   ├── funcionesUsuarios.cpp
+│   ├── funcionesPerfiles.cpp
 │   ├── indiceInvertido.cpp
 │   ├── generadorEstadisticas.cpp
 │   └── crearGrafico.py
 ├── include/
 │   ├── buscadorComun.h
+│   ├── config.h
+│   ├── estructuras.h
+│   ├── funciones.h
+│   ├── fx.h
 │   ├── indiceInvertido.h
-│   └── ...
+│   ├── juegoComun.h
+│   ├── juegoServidor.h
+│   ├── matrices.h
+│   ├── menu.h
+│   └── palindromo.h
 ├── buscador_src/
 │   ├── buscador.cpp
 │   ├── cache.cpp
@@ -382,14 +423,27 @@ Para demostrar las estadísticas con datos representativos se deben registrar m�
 │   ├── servidor.cpp
 │   └── comun.cpp
 ├── calculo/
+│   ├── mainMatrices.cpp
+│   ├── matrices.cpp
+│   ├── palindromo.cpp
+│   └── fx.cpp
 ├── administrador/
+│   └── mainAdmin.cpp
 ├── LIBROS/
-└── data/
-    ├── indice_invertido.idx
-    ├── mapa_libros.txt
-    ├── buscador.jsonl
-    ├── estadisticas.log
-    └── juego.log
+├── data/
+│   ├── USUARIOS.TXT
+│   ├── PERFILES.TXT
+│   ├── MatrizA.txt
+│   ├── MatrizB.txt
+│   ├── indice_invertido.idx
+│   ├── mapa_libros.txt
+│   ├── buscador.jsonl
+│   ├── estadisticas.log
+│   └── juego.log
+└── graficos/
+    ├── buscador/
+    ├── juego/
+    └── rendimiento/
 ```
 
 ## 11. Flujo de ejecución de los módulos de la Entrega 4
@@ -431,7 +485,7 @@ Los scripts Python también pueden ejecutarse manualmente:
 
 ```bash
 python3 analisis/grafico_cache.py data/buscador.jsonl graficos/buscador
-python3 src/crearGrafico.py data/estadisticas.log ESTADISTICAS <id_inicio> <id_fin>
+python3 src/crearGrafico.py data/estadisticas.log graficos/rendimiento <id_inicio> <id_fin>
 python3 analisis/estadisticas_juego.py data/juego.log graficos/juego
 ```
 
@@ -455,3 +509,128 @@ Las carpetas de gráficos se crean durante la generación cuando no existen. Los
 - Para el análisis de rendimiento, utilizar el mismo conjunto de libros y comparar las ejecuciones registradas para cada cantidad de threads.
 - Para las estadísticas del juego, registrar suficientes partidas completas y variadas; se recomiendan al menos diez.
 - Los tiempos de ejecución dependen del equipo, carga del sistema, cantidad de libros y configuración utilizada.
+
+## 15. Evidencias
+
+### 15.1 Log del juego (`data/juego.log`)
+
+Extracto de la partida 42, con dos equipos de dos jugadores. El formato es `id_partida;fecha hora.ms;jugador;equipo;ACCION;detalle`. En `AVANZA`, el detalle contiene la posición de origen y la de destino.
+
+```text
+42;2026-12-16 19:44:46.846;SERVIDOR;-;INICIA_SERVIDOR;puerto=5050 tablero=50 dado=6 partida=42
+42;2026-12-16 19:45:24.778;Player1;Equipo A;CONECTA;127.0.0.1:40138
+42;2026-12-16 19:45:24.779;Player1;Equipo A;UNE_EQUIPO;Equipo A
+...
+42;2026-12-16 19:46:02.369;SERVIDOR;-;INICIA_PARTIDA;EquipoA=2,EquipoB=2
+42;2026-12-16 19:46:02.370;Player1;Equipo A;INICIA_TURNO
+42;2026-12-16 19:46:06.149;Player1;EquipoA;LANZA_DADO;4
+42;2026-12-16 19:46:06.150;Player1;EquipoA;AVANZA;0;4
+42;2026-12-16 19:46:08.682;Player2;EquipoB;LANZA_DADO;2
+...
+42;2026-12-16 19:47:07.490;Player1;EquipoA;GANA;el EquipoA alcanzo la posicion 50 (meta: 50)
+42;2026-12-16 19:47:07.490;SERVIDOR;-;TERMINA_PARTIDA;el EquipoA alcanzo la posicion 50 (meta: 50)
+42;2026-12-16 19:47:07.490;SERVIDOR;-;RESULTADO_FINAL;EquipoA=50,EquipoB=42
+```
+
+La partida duró 65,1 s y la ganó el EquipoA al alcanzar la meta (posición 50); el EquipoB quedó en la posición 42. Los nombres de equipo aparecen como `Equipo A` y `EquipoA` según el evento; el analizador los unifica.
+
+### 15.2 Buscador (`data/buscador.jsonl`)
+
+Cada consulta se guarda como una línea JSON con los campos de la respuesta más `fecha_hora`, `pid` y `cantidad_resultados`. La consulta `ballena blanca` se hizo dos veces seguidas: la primera la respondió el motor (MISS) y la segunda la caché (HIT), con los mismos resultados. En el HIT, `tiempo_motor_ms` vale 0 y los tiempos se midieron de nuevo.
+
+```json
+{"fecha_hora":"2026-12-16 21:26:18.336","pid":2598,"cantidad_resultados":2,"query":"ballena blanca","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.0005,"tiempo_motor_ms":0.0221,"tiempo_total_ms":0.3712,"topk":5,"respuesta":[{"libro":"Moby Dick - Herman Melville","score":1},{"libro":"Obras Completas de Shakespeare","score":1}]}
+{"fecha_hora":"2026-12-16 21:26:49.973","pid":2598,"cantidad_resultados":2,"query":"ballena blanca","origen_respuesta":"CACHE","tiempo_cache_ms":0.0012,"tiempo_motor_ms":0.0000,"tiempo_total_ms":0.1896,"topk":5,"respuesta":[{"libro":"Moby Dick - Herman Melville","score":1},{"libro":"Obras Completas de Shakespeare","score":1}]}
+```
+
+Una consulta sin resultados no detiene los programas y devuelve un arreglo vacío:
+
+```json
+{"fecha_hora":"2026-12-16 21:29:53.177","pid":2598,"cantidad_resultados":0,"query":"xyz123","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.0012,"tiempo_motor_ms":0.0118,"tiempo_total_ms":0.2562,"topk":5,"respuesta":[]}
+```
+
+#### Secuencia de 18 consultas con `CACHE_SIZE=3`
+
+| N° | Consulta | Origen | Resultados |
+|---|---|---|---|
+| 1 | `ballena blanca` | MOTOR_BUSQUEDA | 2 |
+| 2 | `ballena blanca` | CACHE | 2 |
+| 3 | `quijote` | MOTOR_BUSQUEDA | 1 |
+| 4 | `quijote` | CACHE | 1 |
+| 5 | `capitan nemo` | MOTOR_BUSQUEDA | 4 |
+| 6 | `capitan nemo` | CACHE | 4 |
+| 7 | `marte` | MOTOR_BUSQUEDA | 0 |
+| 8 | `marte` | CACHE | 0 |
+| 9 | `monstruo` | MOTOR_BUSQUEDA | 0 |
+| 10 | `monstruo` | CACHE | 0 |
+| 11 | `selva` | MOTOR_BUSQUEDA | 0 |
+| 12 | `selva` | CACHE | 0 |
+| 13 | `conde montecristo` | MOTOR_BUSQUEDA | 5 |
+| 14 | `conde montecristo` | CACHE | 5 |
+| 15 | `xyz123` | MOTOR_BUSQUEDA | 0 |
+| 16 | `xyz123` | CACHE | 0 |
+| 17 | `ballena blanca` | MOTOR_BUSQUEDA | 2 |
+| 18 | `BALLENA` + tabulación + `Blanca` | CACHE | 2 |
+
+Las consultas `marte`, `monstruo` y `selva` no tuvieron resultados porque esas palabras no existen en el índice, y `xyz123` tampoco. En los cuatro casos el sistema respondió con un arreglo vacío sin detenerse.
+
+La consulta 17 vuelve a ser MISS porque la entrada `ballena blanca` ya había sido expulsada por la política FIFO (capacidad 3, con las consultas 5, 7, 9, 11, 13 y 15 como inserciones posteriores). La 18 es HIT aunque difiere en mayúsculas y separadores: la normalización la trata como la misma consulta que la 17.
+
+#### Orden por score y límite `TOPK`
+
+`capitan nemo` devolvió 4 resultados, menos que `TOPK=5`, por lo que se entregan solo los disponibles, ordenados de mayor a menor score. El score de cada libro es la suma de las apariciones de las palabras de la consulta en ese libro:
+
+```json
+{"fecha_hora":"2026-12-16 21:29:18.601","pid":2598,"cantidad_resultados":4,"query":"capitan nemo","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.0009,"tiempo_motor_ms":0.0313,"tiempo_total_ms":0.3265,"topk":5,"respuesta":[{"libro":"Veinte Mil Leguas de Viaje Submarino - Julio Verne","score":380},{"libro":"La Isla Misteriosa - Julio Verne","score":59},{"libro":"Casa Desolada - Charles Dickens","score":6},{"libro":"Los Miserables - Victor Hugo","score":1}]}
+```
+
+`conde montecristo` devolvió 5 resultados, el máximo configurado, con empates de score (dos libros con 4 y dos con 2):
+
+```json
+{"fecha_hora":"2026-12-16 21:29:44.713","pid":2598,"cantidad_resultados":5,"query":"conde montecristo","origen_respuesta":"MOTOR_BUSQUEDA","tiempo_cache_ms":0.0015,"tiempo_motor_ms":0.0253,"tiempo_total_ms":0.3164,"topk":5,"respuesta":[{"libro":"Don Quijote de la Mancha - Cervantes","score":4},{"libro":"Los Miserables - Victor Hugo","score":4},{"libro":"El Conde de Montecristo - Alejandro Dumas","score":2},{"libro":"Guerra y Paz - Leon Tolstoi","score":2},{"libro":"Confesiones de Jean Jacques Rousseau","score":1}]}
+```
+
+Cuando dos libros tienen el mismo score se ordenan por ID ascendente: en `conde montecristo`, *Don Quijote* (id 23) aparece antes que *Los Miserables* (id 35), ambos con score 4.
+
+#### Idioma de los archivos y resultados
+
+Los resultados de las consultas dependen del idioma real de cada archivo, no de su título en el mapa de libros. Por ejemplo, el archivo de *Don Quijote de la Mancha* es una edición en inglés de Project Gutenberg, por lo que la palabra `quijote` no aparece en él (la consulta `quijote` devolvió solo *Middlemarch*, con score 1), mientras que `quixote` sí está indexada y aparece 2327 veces en ese libro. Del mismo modo, *El Conde de Montecristo* es una edición en inglés (*The Count of Monte Cristo*), donde las palabras `conde` y `montecristo` casi no aparecen, y por eso queda en tercer lugar con score 2. En *Moby Dick*, `ballena` aparece una vez y `whale` 1232 veces según el índice, por lo que ese archivo parece estar en inglés. Los scores de las respuestas coinciden con el índice.
+
+### 15.3 Rendimiento (`data/estadisticas.log`)
+
+Registros de la ejecución cuyos gráficos se incluyen en 15.4 (`id,hora_inicio,hora_termino,threads,libros,tiempo_ms`):
+
+```csv
+37,2026-12-17 01:11:21,2026-12-17 01:11:25,1,51,3679
+38,2026-12-17 01:11:25,2026-12-17 01:11:27,2,51,2013
+39,2026-12-17 01:11:27,2026-12-17 01:11:28,4,51,1237
+40,2026-12-17 01:11:28,2026-12-17 01:11:29,8,51,907
+41,2026-12-17 01:11:29,2026-12-17 01:11:30,16,51,946
+```
+
+Equipo de prueba: Intel Core i7-10700F (8 núcleos físicos, 2 threads por núcleo, 16 procesadores lógicos), compilado con `g++ 13.3.0` y Python 3.12.3, bajo WSL.
+
+### 15.4 Gráficos generados
+
+#### Buscador (`graficos/buscador/`)
+
+![Tiempo total promedio por consulta: MISS vs HIT](graficos/buscador/01_cache_hit_vs_miss.png)
+![Tiempo total de cada consulta en orden de ejecución](graficos/buscador/02_tiempos_por_consulta.png)
+![Tiempos promedio por componente](graficos/buscador/03_tiempos_promedio_componentes.png)
+
+Con 18 consultas (8 distintas), el tiempo total promedio fue de 0,443 ms para MISS y 0,255 ms para HIT, una reducción de 43 %. El motor tarda solo 0,019 ms en promedio, así que casi todo el tiempo percibido corresponde a la comunicación entre procesos por FIFOs. Las consultas `conde montecristo` y `xyz123` no muestran mejora porque tienen una sola medición por origen y quedan afectadas por variaciones puntuales del sistema operativo.
+
+#### Rendimiento del índice (`graficos/rendimiento/`)
+
+![Tiempo vs threads](graficos/rendimiento/grafico_Tiempo_vs_Thread.png)
+![Speedup vs threads](graficos/rendimiento/grafico_Speedup_vs_Thread.png)
+![Productividad vs threads](graficos/rendimiento/grafico_Productividad_vs_Thread.png)
+
+#### Juego multiplayer (`graficos/juego/`)
+
+![Jugadores por equipo y partida](graficos/juego/01_jugadores_por_equipo.png)
+![Partidas ganadas por equipo](graficos/juego/02_partidas_ganadas.png)
+![Duración de partidas](graficos/juego/03_duracion_partidas.png)
+![Resultados del dado](graficos/juego/04_resultados_dado.png)
+![Tiempo de respuesta de jugadores](graficos/juego/05_tiempo_respuesta.png)
+![Acciones por jugador](graficos/juego/06_acciones_por_jugador.png)
